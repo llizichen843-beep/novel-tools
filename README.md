@@ -1,1 +1,86 @@
 # novel-tools
+
+长篇小说修订用的零依赖 Python 小工具集。只放工具代码与合成示例，
+**小说正文不进这个仓库**（`.gitignore` 已挡 `manuscripts/`、`*.docx`、`*.pdf`）。
+
+要求 Python 3.10+，无第三方依赖。所有工具的输入都是 UTF-8 文本文件，
+传 `-` 表示从 stdin 读。
+
+## 四件工具
+
+### 1. 编辑痕迹扫描 `traces`
+
+扫出不该进定稿的编辑/作者视角措辞：下一章、前一章、这一章、本章、全书、
+伏笔在此、作者注、待补、TODO 等。输出 `行:列  词  上下文`；
+有命中时退出码为 1（`--no-fail` 可关闭），方便挂进检查流程。
+
+```bash
+python -m novel_tools.traces examples/sample.txt
+python -m novel_tools.traces 稿件.txt --extra "第几卷" --extra "此处"
+python -m novel_tools.traces 稿件.txt --patterns my-patterns.txt   # 一行一词，# 为注释，替换默认词表
+```
+
+注意：词表是子串匹配，故事内正常用法（如人物口中的「全书」）也会命中，
+需要人工判断保留与否。
+
+### 2. 重复句段检测 `duplicates`
+
+句级与段级的完全重复（归一化掉空白标点后分组）与近重复
+（difflib 相似度，默认 ≥ 0.85）。
+
+```bash
+python -m novel_tools.duplicates examples/sample.txt
+python -m novel_tools.duplicates 稿件.txt --unit paragraph --exact-only
+python -m novel_tools.duplicates 稿件.txt --threshold 0.9 --min-length 12
+```
+
+近重复是 O(n²) 两两比较；整本书跑句级会慢，先用 `--unit paragraph`
+或 `--exact-only`，或调高 `--min-length`。
+
+### 3. 章长与密度报告 `chapters`
+
+按章标题切分（`第一章 …`、`第12章 …`、楔子、序章、尾声、番外、
+`Chapter 3 …`），统计每章字数（非空白字符，不含标题本身），
+给出总字数、均值、中位数、最短与最长章。标题前有正文时单列「(卷首)」。
+
+```bash
+python -m novel_tools.chapters examples/sample.txt
+python -m novel_tools.chapters 稿件.txt --json
+```
+
+限制：标题必须独占一行；正文里以「第一章」开头的整行句子可能被误判为标题。
+
+### 4. 高频词统计 `wordfreq`
+
+无分词器的零依赖方案：默认统计中文字符二元组（bigram）频次，
+用来发现过度重复的搭配/意象；也可用词表精确计数。
+
+```bash
+python -m novel_tools.wordfreq examples/sample.txt --top 30
+python -m novel_tools.wordfreq 稿件.txt --n 3 --min-count 5
+python -m novel_tools.wordfreq 稿件.txt --words words.txt   # 一行一词，精确计数
+```
+
+限制：bigram 不是词，榜单里会有跨词边界的碎片；要查具体词的次数用 `--words`。
+
+## 统一入口
+
+```bash
+python -m novel_tools.cli traces examples/sample.txt
+python -m novel_tools.cli chapters examples/sample.txt
+```
+
+## 测试
+
+测试夹具全部是合成文本，不含任何正文：
+
+```bash
+python -m unittest discover -s tests -v
+```
+
+## 限制一览
+
+- 只处理 UTF-8 纯文本；Word/PDF 需先在本地导出为 txt。
+- 全部是启发式检查（子串、相似度、正则切分），结果需人工判断，
+  不自动改稿。
+- 本仓库只存工具与合成示例，正文永远留在本地。
