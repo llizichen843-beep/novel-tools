@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+# Manuscripts never belong in this repository.
+manuscripts/
+*.docx
+*.pdf
