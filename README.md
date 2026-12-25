@@ -18,10 +18,14 @@
 python -m novel_tools.traces examples/sample.txt
 python -m novel_tools.traces 稿件.txt --extra "第几卷" --extra "此处"
 python -m novel_tools.traces 稿件.txt --patterns my-patterns.txt   # 一行一词，# 为注释，替换默认词表
+python -m novel_tools.traces 稿件.txt --allow "全书上下"            # 白名单短语，可重复
+python -m novel_tools.traces 稿件.txt --allow-file allow.txt       # 白名单文件，一行一短语
 ```
 
 注意：词表是子串匹配，故事内正常用法（如人物口中的「全书」）也会命中，
-需要人工判断保留与否。
+需要人工判断保留与否。已判断为正常用法的，把所在短语放进白名单
+（`--allow` / `--allow-file`）：完全落在白名单短语内的命中不再报，
+同一词在别处出现仍会报；被抑制的处数会在汇总行注明。
 
 ### 2. 重复句段检测 `duplicates`
 

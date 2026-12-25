@@ -6,6 +6,13 @@ phrases such as "全书" or "伏笔在此", and leftover TODO markers.
 The default word list is deliberately small and editable: pass
 ``--patterns FILE`` (one phrase per line, ``#`` starts a comment) to
 replace it, or ``--extra PHRASE`` (repeatable) to extend it.
+
+Story-internal uses that a human has already judged fine (e.g. a
+character saying "全书上下都找遍了") can be allowlisted with
+``--allow PHRASE`` (repeatable) or ``--allow-file FILE`` (same
+one-phrase-per-line format): a hit is suppressed only when it lies
+fully inside an occurrence of an allowlisted phrase on the same line,
+so the same pattern elsewhere still reports.
 """
 from __future__ import annotations
 
@@ -43,24 +50,59 @@ class Hit:
     context: str
 
 
-def load_patterns(path: str) -> list[str]:
-    patterns = []
+def load_phrase_file(path: str) -> list[str]:
+    """Read one phrase per line; blank lines and ``#`` comments are skipped."""
+    phrases = []
     with open(path, encoding="utf-8") as fh:
         for raw in fh:
             line = raw.strip()
             if line and not line.startswith("#"):
-                patterns.append(line)
-    return patterns
+                phrases.append(line)
+    return phrases
 
 
-def scan_traces(text: str, patterns=DEFAULT_PATTERNS, context_chars: int = 20) -> list[Hit]:
-    """Return every occurrence of every pattern, in reading order.
+def load_patterns(path: str) -> list[str]:
+    return load_phrase_file(path)
+
+
+def _allow_spans(line: str, allow) -> list[tuple[int, int]]:
+    """Half-open [start, end) spans of every allowlisted phrase in *line*.
+
+    Overlapping occurrences are all collected, so containment checks do
+    not depend on which occurrence happens to be found first.
+    """
+    spans: list[tuple[int, int]] = []
+    for phrase in allow:
+        if not phrase:
+            continue
+        start = 0
+        while True:
+            idx = line.find(phrase, start)
+            if idx < 0:
+                break
+            spans.append((idx, idx + len(phrase)))
+            start = idx + 1
+    return spans
+
+
+def scan_traces_detailed(
+    text: str,
+    patterns=DEFAULT_PATTERNS,
+    context_chars: int = 20,
+    allow=(),
+) -> tuple[list[Hit], int]:
+    """Return (hits, suppressed_count) in reading order.
 
     Overlapping patterns (e.g. "伏笔在此" and "伏笔") each report their
-    own hit, so a longer, more specific match is never hidden.
+    own hit, so a longer, more specific match is never hidden. A hit is
+    suppressed (and counted) only when its whole span lies inside an
+    occurrence of an allowlisted phrase on the same line; a partial
+    overlap does not suppress it.
     """
     hits: list[Hit] = []
+    suppressed = 0
     for lineno, line in enumerate(text.splitlines(), start=1):
+        spans = _allow_spans(line, allow)
         for pattern in patterns:
             if not pattern:
                 continue
@@ -69,11 +111,26 @@ def scan_traces(text: str, patterns=DEFAULT_PATTERNS, context_chars: int = 20) -
                 idx = line.find(pattern, start)
                 if idx < 0:
                     break
-                lo = max(0, idx - context_chars)
-                hi = min(len(line), idx + len(pattern) + context_chars)
-                hits.append(Hit(lineno, idx + 1, pattern, line[lo:hi]))
-                start = idx + len(pattern)
+                end = idx + len(pattern)
+                if any(lo <= idx and end <= hi for lo, hi in spans):
+                    suppressed += 1
+                else:
+                    lo = max(0, idx - context_chars)
+                    hi = min(len(line), end + context_chars)
+                    hits.append(Hit(lineno, idx + 1, pattern, line[lo:hi]))
+                start = end
     hits.sort(key=lambda h: (h.line, h.column, -len(h.pattern)))
+    return hits, suppressed
+
+
+def scan_traces(
+    text: str,
+    patterns=DEFAULT_PATTERNS,
+    context_chars: int = 20,
+    allow=(),
+) -> list[Hit]:
+    """Return every non-allowlisted occurrence, in reading order."""
+    hits, _suppressed = scan_traces_detailed(text, patterns, context_chars, allow)
     return hits
 
 
@@ -82,15 +139,29 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("file", help="UTF-8 文本文件，'-' 表示 stdin")
     parser.add_argument("--patterns", help="词表文件，一行一词，# 开头为注释；提供后替换默认词表")
     parser.add_argument("--extra", action="append", default=[], help="追加一个词（可重复）")
+    parser.add_argument(
+        "--allow",
+        action="append",
+        default=[],
+        help="白名单短语（可重复）：完全落在该短语内的命中不报，如故事内正常用法",
+    )
+    parser.add_argument(
+        "--allow-file",
+        help="白名单文件，一行一短语，# 开头为注释；与 --allow 合并",
+    )
     parser.add_argument("--no-fail", action="store_true", help="即使有命中也以 0 退出")
     args = parser.parse_args(argv)
 
     patterns = load_patterns(args.patterns) if args.patterns else list(DEFAULT_PATTERNS)
     patterns.extend(args.extra)
-    hits = scan_traces(read_text(args.file), patterns)
+    allow = list(args.allow)
+    if args.allow_file:
+        allow.extend(load_phrase_file(args.allow_file))
+    hits, suppressed = scan_traces_detailed(read_text(args.file), patterns, allow=allow)
     for hit in hits:
         print(f"{hit.line}:{hit.column}\t{hit.pattern}\t…{hit.context}…")
-    print(f"共 {len(hits)} 处命中", file=sys.stderr)
+    note = f"（白名单抑制 {suppressed} 处）" if suppressed else ""
+    print(f"共 {len(hits)} 处命中{note}", file=sys.stderr)
     return 0 if (args.no_fail or not hits) else 1
 
 
