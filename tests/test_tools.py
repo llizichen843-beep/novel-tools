@@ -1,4 +1,8 @@
 """Tests use synthetic fixtures only — no manuscript text."""
+import contextlib
+import io
+import os
+import tempfile
 import unittest
 
 from novel_tools import chapters, duplicates, traces, wordfreq
@@ -32,6 +36,51 @@ class TracesTest(unittest.TestCase):
 
     def test_clean_text_no_hits(self):
         self.assertEqual(traces.scan_traces("他推开门，雨正下着。"), [])
+
+    def test_allowlist_suppresses_only_contained_hit(self):
+        text = "他说这全书上下都找遍了。全书只此一处。"
+        hits, suppressed = traces.scan_traces_detailed(text, allow=["全书上下"])
+        self.assertEqual(suppressed, 1)
+        self.assertEqual([h.pattern for h in hits], ["全书"])
+        # The surviving hit is the second, non-allowlisted occurrence.
+        self.assertGreater(hits[0].column, text.index("。") + 1)
+
+    def test_allowlist_partial_overlap_does_not_suppress(self):
+        hits, suppressed = traces.scan_traces_detailed(
+            "全书只此一处。", allow=["书只"]
+        )
+        self.assertEqual(suppressed, 0)
+        self.assertEqual([h.pattern for h in hits], ["全书"])
+
+    def test_allowlist_suppresses_overlapping_patterns_and_ignores_empty(self):
+        hits, suppressed = traces.scan_traces_detailed(
+            "伏笔在此埋下。", allow=["", "伏笔在此埋下"]
+        )
+        self.assertEqual(hits, [])
+        self.assertEqual(suppressed, 2)  # both 伏笔在此 and 伏笔
+
+    def test_cli_allow_and_allow_file_exit_codes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            manuscript = os.path.join(tmp, "draft.txt")
+            allow_file = os.path.join(tmp, "allow.txt")
+            with open(manuscript, "w", encoding="utf-8") as fh:
+                fh.write("他说这全书上下都找遍了。\n下一章再说。\n")
+            with open(allow_file, "w", encoding="utf-8") as fh:
+                fh.write("# 故事内正常用法\n全书上下\n\n")
+            out, err = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                code = traces.main([manuscript, "--allow-file", allow_file])
+            self.assertEqual(code, 1)  # 下一章 still reports
+            self.assertIn("下一章", out.getvalue())
+            self.assertNotIn("全书", out.getvalue())
+            self.assertIn("白名单抑制 1 处", err.getvalue())
+            out, err = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                code = traces.main(
+                    [manuscript, "--allow", "全书上下", "--allow", "下一章再说"]
+                )
+            self.assertEqual(code, 0)  # everything allowlisted
+            self.assertEqual(out.getvalue(), "")
 
 
 class DuplicatesTest(unittest.TestCase):
