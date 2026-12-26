@@ -2,8 +2,11 @@
 import contextlib
 import io
 import os
+import random
 import tempfile
+import time
 import unittest
+from difflib import SequenceMatcher
 
 from novel_tools import chapters, duplicates, traces, wordfreq
 from novel_tools.cli import main as cli_main
@@ -103,6 +106,88 @@ class DuplicatesTest(unittest.TestCase):
 
     def test_short_units_ignored(self):
         self.assertEqual(duplicates.find_exact(["好。", "好。"]), [])
+
+    @staticmethod
+    def _brute_force_near(units, threshold, min_length):
+        """Naive pairwise reference: find_near must match this exactly."""
+        normalised = [duplicates.normalize(u) for u in units]
+        pairs = []
+        for i in range(len(units)):
+            if len(normalised[i]) < min_length:
+                continue
+            for j in range(i + 1, len(units)):
+                if len(normalised[j]) < min_length:
+                    continue
+                if normalised[i] == normalised[j]:
+                    continue
+                ratio = SequenceMatcher(None, normalised[i], normalised[j]).ratio()
+                if ratio >= threshold:
+                    pairs.append(
+                        duplicates.NearPair(i + 1, j + 1, ratio, units[i], units[j])
+                    )
+        pairs.sort(key=lambda p: -p.ratio)
+        return pairs
+
+    def test_near_matches_brute_force_across_thresholds(self):
+        rng = random.Random(20261226)
+        alphabet = [chr(0x4E00 + k) for k in range(30)]
+        units = []
+        for _ in range(50):
+            length = rng.randint(3, 30)
+            units.append("".join(rng.choice(alphabet) for _ in range(length)))
+        # Planted exact copies and near copies (replace/delete/insert),
+        # so qualifying pairs exist at every threshold, not just rejects.
+        for base in list(units[:20]):
+            units.append(base)
+            mutated = list(base)
+            for _ in range(rng.randint(1, 3)):
+                op = rng.choice(("replace", "delete", "insert"))
+                pos = rng.randrange(len(mutated))
+                if op == "replace":
+                    mutated[pos] = rng.choice(alphabet)
+                elif op == "delete" and len(mutated) > 2:
+                    del mutated[pos]
+                else:
+                    mutated.insert(pos, rng.choice(alphabet))
+            units.append("".join(mutated) + "。")
+        units += ["", "甲", "乙", "甲。", "短句。", "短句"]
+        for threshold in (0.5, 0.66, 0.67, 0.75, 0.85, 0.95, 1.0):
+            for min_length in (1, 4, 8):
+                with self.subTest(threshold=threshold, min_length=min_length):
+                    self.assertEqual(
+                        duplicates.find_near(units, threshold, min_length),
+                        self._brute_force_near(units, threshold, min_length),
+                    )
+
+    def test_near_edge_thresholds_and_empty_units(self):
+        units = ["", "", "甲", "乙", "甲乙丙丁戊己庚辛", "甲乙丙丁戊己庚壬。"]
+        for threshold in (0.0, -0.5, 0.85, 1.01, float("nan")):
+            with self.subTest(threshold=threshold):
+                self.assertEqual(
+                    duplicates.find_near(units, threshold, min_length=0),
+                    self._brute_force_near(units, threshold, min_length=0),
+                )
+
+    def test_near_whole_book_scale_performance(self):
+        # 12k sentences sharing common furniture (他推开门走进院子) with
+        # random tails, plus three planted near-duplicates.  The naive
+        # pairwise scan needs ~72M SequenceMatcher calls here; the
+        # pre-screen must finish in seconds and still find all three.
+        rng = random.Random(42)
+        pool = [chr(0x4E00 + k) for k in range(3000)]
+        units = [
+            "他推开门走进院子" + "".join(rng.choice(pool) for _ in range(18))
+            for _ in range(12000)
+        ]
+        planted = []
+        for source in (100, 5000, 11999):
+            units.append(units[source][:-1] + "某")
+            planted.append((source + 1, len(units)))
+        start = time.perf_counter()
+        pairs = duplicates.find_near(units, threshold=0.85, min_length=8)
+        elapsed = time.perf_counter() - start
+        self.assertEqual([(p.first, p.second) for p in pairs], planted)
+        self.assertLess(elapsed, 5.0, f"find_near took {elapsed:.2f}s for 12k units")
 
 
 class ChaptersTest(unittest.TestCase):

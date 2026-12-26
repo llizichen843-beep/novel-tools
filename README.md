@@ -38,8 +38,13 @@ python -m novel_tools.duplicates 稿件.txt --unit paragraph --exact-only
 python -m novel_tools.duplicates 稿件.txt --threshold 0.9 --min-length 12
 ```
 
-近重复是 O(n²) 两两比较；整本书跑句级会慢，先用 `--unit paragraph`
-或 `--exact-only`，或调高 `--min-length`。
+近重复不再做全量两两比较：先按长度分桶（长度差太大的句段相似度
+不可能达标），阈值高于 2/3 时再用字符 bigram 重叠下界与稀有
+bigram 前缀索引预筛候选，只有可能达标的句段对才做 difflib 精确
+计算。预筛是严格的必要条件，不漏报；结果与逐对比较完全一致，
+整本书句级可以直接跑。阈值调到 2/3 以下时预筛失效、退回长度
+分桶枚举，句级仍会慢，那时先用 `--unit paragraph` 或
+`--exact-only`，或调高 `--min-length`。
 
 ### 3. 章长与密度报告 `chapters`
 
