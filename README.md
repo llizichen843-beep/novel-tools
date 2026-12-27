@@ -3,8 +3,10 @@
 长篇小说修订用的零依赖 Python 小工具集。只放工具代码与合成示例，
 **小说正文不进这个仓库**（`.gitignore` 已挡 `manuscripts/`、`*.docx`、`*.pdf`）。
 
-要求 Python 3.10+，无第三方依赖。所有工具的输入都是 UTF-8 文本文件，
-传 `-` 表示从 stdin 读。
+要求 Python 3.10+，无第三方依赖。所有工具的输入都是文本文件，
+编码自动识别（UTF-8，可带 BOM；或 GBK/GB18030），传 `-` 表示从 stdin 读。
+既不是 UTF-8 也不是 GBK 的输入（如 UTF-16）会明确报错并以退出码 2 结束，
+不会抛 traceback。
 
 ## 四件工具
 
@@ -89,8 +91,8 @@ python -m unittest discover -s tests -v
 
 ## 限制一览
 
-- 只处理 UTF-8 纯文本（带 BOM 的 UTF-8 也可以，BOM 会被忽略）；
-  Word/PDF 需先在本地导出为 txt。
+- 只处理纯文本：UTF-8（带 BOM 也可以，BOM 会被忽略）与 GBK/GB18030
+  自动识别；UTF-16、Word/PDF 需先在本地转成 UTF-8 txt。
 - 全部是启发式检查（子串、相似度、正则切分），结果需人工判断，
   不自动改稿。
 - 本仓库只存工具与合成示例，正文永远留在本地。

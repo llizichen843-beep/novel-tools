@@ -20,7 +20,7 @@ import argparse
 import sys
 from dataclasses import dataclass
 
-from .common import read_text
+from .common import read_text, run_cli
 
 DEFAULT_PATTERNS: tuple[str, ...] = (
     "下一章",
@@ -52,14 +52,13 @@ class Hit:
 
 def load_phrase_file(path: str) -> list[str]:
     """Read one phrase per line; blank lines and ``#`` comments are skipped."""
+    # read_text strips a BOM (it would otherwise stick to the first
+    # phrase, which then never matches) and accepts GBK phrase files.
     phrases = []
-    # utf-8-sig: a BOM would otherwise stick to the first phrase,
-    # which then never matches anything in the manuscript.
-    with open(path, encoding="utf-8-sig") as fh:
-        for raw in fh:
-            line = raw.strip()
-            if line and not line.startswith("#"):
-                phrases.append(line)
+    for raw in read_text(path).splitlines():
+        line = raw.strip()
+        if line and not line.startswith("#"):
+            phrases.append(line)
     return phrases
 
 
@@ -136,9 +135,9 @@ def scan_traces(
     return hits
 
 
-def main(argv: list[str] | None = None) -> int:
+def _main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="扫描编辑痕迹（下一章/全书/伏笔在此等）")
-    parser.add_argument("file", help="UTF-8 文本文件，'-' 表示 stdin")
+    parser.add_argument("file", help="文本文件（UTF-8/GBK 自动识别），'-' 表示 stdin")
     parser.add_argument("--patterns", help="词表文件，一行一词，# 开头为注释；提供后替换默认词表")
     parser.add_argument("--extra", action="append", default=[], help="追加一个词（可重复）")
     parser.add_argument(
@@ -165,6 +164,10 @@ def main(argv: list[str] | None = None) -> int:
     note = f"（白名单抑制 {suppressed} 处）" if suppressed else ""
     print(f"共 {len(hits)} 处命中{note}", file=sys.stderr)
     return 0 if (args.no_fail or not hits) else 1
+
+
+def main(argv: list[str] | None = None) -> int:
+    return run_cli(_main, argv)
 
 
 if __name__ == "__main__":
