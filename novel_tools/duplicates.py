@@ -31,7 +31,7 @@ from collections import Counter
 from dataclasses import dataclass
 from difflib import SequenceMatcher
 
-from .common import read_text
+from .common import read_text, run_cli
 
 _SENTENCE_SPLIT = re.compile(r"(?<=[。！？!?；;])|\n+")
 _PUNCT = re.compile(r"[\s，。！？!?；;：:、…—·「」『』“”‘’\"\'（）()《》〈〉\[\].,]+")
@@ -281,9 +281,9 @@ def find_near(units: list[str], threshold: float = 0.85, min_length: int = 8) ->
     return pairs
 
 
-def main(argv: list[str] | None = None) -> int:
+def _main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="检测重复/近重复句段")
-    parser.add_argument("file", help="UTF-8 文本文件，- 表示 stdin")
+    parser.add_argument("file", help="文本文件（UTF-8/GBK 自动识别），- 表示 stdin")
     parser.add_argument("--unit", choices=("sentence", "paragraph", "both"), default="both")
     parser.add_argument("--threshold", type=float, default=0.85, help="近重复相似度下限（默认 0.85）")
     parser.add_argument("--min-length", type=int, default=8, help="归一化后最短长度（默认 8）")
@@ -306,6 +306,10 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"    {pair.second_text}")
     print(f"共 {found} 组/对", file=sys.stderr)
     return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    return run_cli(_main, argv)
 
 
 if __name__ == "__main__":

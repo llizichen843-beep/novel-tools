@@ -4,15 +4,72 @@ from __future__ import annotations
 import sys
 
 
-def read_text(path: str) -> str:
-    """Read UTF-8 text from *path*, or from stdin when path is '-'.
+class TextEncodingError(ValueError):
+    """Input bytes are neither UTF-8 nor GBK-family text."""
 
-    A leading byte-order mark (common in files saved by Windows
-    editors) is stripped: left in place it hides a first-line chapter
-    heading from ``chapters``, makes the first sentence never compare
-    equal in ``duplicates``, and shifts ``traces`` columns by one.
+
+def decode_text(data: bytes, source: str) -> str:
+    """Decode manuscript bytes, auto-detecting UTF-8 vs GBK family.
+
+    UTF-8 (with or without BOM) is tried first.  A leading BOM is
+    stripped: left in place it hides a first-line chapter heading from
+    ``chapters``, makes the first sentence never compare equal in
+    ``duplicates``, and shifts ``traces`` columns by one.
+
+    Bytes that are not valid UTF-8 fall back to GB18030, the superset
+    of GBK/GB2312 that older Windows editors still save Chinese drafts
+    in; without this those drafts died with a UnicodeDecodeError
+    traceback in every tool.  Anything that decodes as neither -- or
+    contains NUL bytes, as UTF-16 files and binaries do (some of those
+    would otherwise "decode" as GB18030 mojibake) -- raises
+    :class:`TextEncodingError` with a message the CLI can show as-is.
+    """
+    if b"\x00" in data:
+        raise TextEncodingError(
+            f"无法解码 {source}：含 NUL 字节，像是 UTF-16 或二进制文件，"
+            "请先转成 UTF-8（或 GBK）纯文本再重试"
+        )
+    try:
+        return data.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        pass
+    try:
+        return data.decode("gb18030")
+    except UnicodeDecodeError:
+        raise TextEncodingError(
+            f"无法解码 {source}：既不是 UTF-8 也不是 GBK/GB18030，"
+            "请先转成 UTF-8 纯文本再重试"
+        ) from None
+
+
+def read_text(path: str) -> str:
+    """Read text from *path*, or from stdin when path is '-'.
+
+    Encoding is auto-detected by :func:`decode_text`; stdin is read as
+    bytes for the same reason -- decoding it with the locale encoding
+    silently garbled GBK input instead of failing.
     """
     if path == "-":
-        return sys.stdin.read().removeprefix("\ufeff")
-    with open(path, encoding="utf-8-sig") as fh:
-        return fh.read()
+        buffer = getattr(sys.stdin, "buffer", None)
+        if buffer is None:  # e.g. a StringIO stand-in in tests
+            return sys.stdin.read().removeprefix("\ufeff")
+        return decode_text(buffer.read(), "stdin")
+    with open(path, "rb") as fh:
+        return decode_text(fh.read(), path)
+
+
+def run_cli(main, argv=None) -> int:
+    """Run a tool's ``main`` turning input errors into a clean exit 2.
+
+    Undecodable or unreadable input is a user error, not a bug: report
+    it on stderr without a traceback (argparse uses exit code 2 for
+    the same class of problem).
+    """
+    try:
+        return main(argv)
+    except TextEncodingError as exc:
+        print(f"错误：{exc}", file=sys.stderr)
+        return 2
+    except OSError as exc:
+        print(f"错误：无法读取输入（{exc}）", file=sys.stderr)
+        return 2

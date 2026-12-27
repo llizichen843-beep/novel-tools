@@ -13,7 +13,7 @@ import re
 import sys
 from collections import Counter
 
-from .common import read_text
+from .common import read_text, run_cli
 
 _CJK_RUN = re.compile(r"[\u4e00-\u9fff]+")
 
@@ -38,9 +38,9 @@ def top(counts: Counter, limit: int = 30, min_count: int = 2) -> list[tuple[str,
     return items[:limit]
 
 
-def main(argv: list[str] | None = None) -> int:
+def _main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="高频词统计（中文 n-gram 或词表计数）")
-    parser.add_argument("file", help="UTF-8 文本文件，'-' 表示 stdin")
+    parser.add_argument("file", help="文本文件（UTF-8/GBK 自动识别），'-' 表示 stdin")
     parser.add_argument("--n", type=int, default=2, help="n-gram 的 n（默认 2）")
     parser.add_argument("--top", type=int, default=30, help="输出前 N（默认 30）")
     parser.add_argument("--min-count", type=int, default=2, help="最低出现次数（默认 2）")
@@ -49,15 +49,19 @@ def main(argv: list[str] | None = None) -> int:
 
     text = read_text(args.file)
     if args.words:
-        # utf-8-sig so a BOM does not stick to the first listed word.
-        with open(args.words, encoding="utf-8-sig") as fh:
-            words = [line.strip() for line in fh if line.strip()]
+        # read_text strips a BOM (else it sticks to the first listed
+        # word) and accepts GBK word lists.
+        words = [line.strip() for line in read_text(args.words).splitlines() if line.strip()]
         counts = word_counts(text, words)
     else:
         counts = ngram_counts(text, args.n)
     for word, count in top(counts, args.top, args.min_count):
         print(f"{count:>6}  {word}")
     return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    return run_cli(_main, argv)
 
 
 if __name__ == "__main__":

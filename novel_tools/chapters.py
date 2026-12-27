@@ -16,7 +16,7 @@ import statistics
 import sys
 from dataclasses import dataclass
 
-from .common import read_text
+from .common import read_text, run_cli
 
 HEADING_RE = re.compile(
     r"^\s*(?:"
@@ -69,9 +69,9 @@ def summarise(chapters: list[Chapter]) -> dict:
     }
 
 
-def main(argv: list[str] | None = None) -> int:
+def _main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="章长与密度报告")
-    parser.add_argument("file", help="UTF-8 文本文件，'-' 表示 stdin")
+    parser.add_argument("file", help="文本文件（UTF-8/GBK 自动识别），'-' 表示 stdin")
     parser.add_argument("--json", action="store_true", help="输出 JSON")
     args = parser.parse_args(argv)
 
@@ -94,6 +94,10 @@ def main(argv: list[str] | None = None) -> int:
             file=sys.stderr,
         )
     return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    return run_cli(_main, argv)
 
 
 if __name__ == "__main__":

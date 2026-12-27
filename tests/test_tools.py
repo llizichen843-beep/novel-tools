@@ -11,7 +11,7 @@ from difflib import SequenceMatcher
 
 from novel_tools import chapters, duplicates, traces, wordfreq
 from novel_tools.cli import main as cli_main
-from novel_tools.common import read_text
+from novel_tools.common import TextEncodingError, read_text
 
 SAMPLE = """卷首语只有一句。
 
@@ -288,6 +288,88 @@ class BomTest(unittest.TestCase):
                 )
             self.assertIn("没有署名", out.getvalue())
             self.assertIn("2", out.getvalue())
+
+
+class GbkTest(unittest.TestCase):
+    """GBK-family drafts (older Windows editors) must read identically.
+
+    Before the fix every tool died with a UnicodeDecodeError traceback
+    on a GBK manuscript, and GBK on stdin was silently garbled by the
+    locale decoding instead of failing.
+    """
+
+    TEXT = BomTest.TEXT
+
+    def _write(self, tmp, name, data):
+        path = os.path.join(tmp, name)
+        with open(path, "wb") as fh:
+            fh.write(data)
+        return path
+
+    def test_gbk_manuscript_reads_identically(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            text = read_text(self._write(tmp, "draft.txt", self.TEXT.encode("gbk")))
+        self.assertEqual(text, self.TEXT)
+        titles = [c.title for c in chapters.split_chapters(text)]
+        self.assertEqual(titles, ["第一章 起始", "第二章 后续"])
+        groups = duplicates.find_exact(duplicates.split_sentences(text))
+        self.assertEqual(len(groups), 1)
+        hit = next(h for h in traces.scan_traces(text) if h.pattern == "下一章")
+        self.assertEqual((hit.line, hit.column), (2, 25))
+
+    def test_gbk_on_stdin_is_decoded_not_garbled(self):
+        stdin = io.TextIOWrapper(io.BytesIO(self.TEXT.encode("gbk")))
+        with unittest.mock.patch("sys.stdin", stdin):
+            self.assertEqual(read_text("-"), self.TEXT)
+
+    def test_gbk_phrase_and_word_files(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            manuscript = self._write(tmp, "draft.txt", self.TEXT.encode("gbk"))
+            patterns = self._write(tmp, "patterns.txt", "下一章\n".encode("gbk"))
+            words = self._write(tmp, "words.txt", "没有署名\n".encode("gbk"))
+            self.assertEqual(traces.load_phrase_file(patterns), ["下一章"])
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                self.assertEqual(
+                    wordfreq.main([manuscript, "--words", words, "--min-count", "1"]), 0
+                )
+            self.assertIn("没有署名", out.getvalue())
+            self.assertIn("2", out.getvalue())
+
+    def test_undecodable_input_is_a_clean_error_not_a_traceback(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            bad = self._write(tmp, "bad.txt", b"\xff\xff\xff not text")
+            with self.assertRaises(TextEncodingError):
+                read_text(bad)
+            for tool in (traces, duplicates, chapters, wordfreq):
+                err = io.StringIO()
+                with contextlib.redirect_stdout(io.StringIO()), \
+                        contextlib.redirect_stderr(err):
+                    code = tool.main([bad])
+                self.assertEqual(code, 2, tool.__name__)
+                self.assertIn("无法解码", err.getvalue())
+                self.assertNotIn("Traceback", err.getvalue())
+
+    def test_utf16_input_is_rejected_not_mojibake(self):
+        # UTF-16 bytes contain NULs and some would "decode" as GB18030
+        # garbage; they must get the explicit convert-first error.
+        with tempfile.TemporaryDirectory() as tmp:
+            path = self._write(tmp, "draft.txt", self.TEXT.encode("utf-16"))
+            with self.assertRaises(TextEncodingError):
+                read_text(path)
+            err = io.StringIO()
+            with contextlib.redirect_stdout(io.StringIO()), \
+                    contextlib.redirect_stderr(err):
+                self.assertEqual(chapters.main([path]), 2)
+            self.assertIn("UTF-16", err.getvalue())
+
+    def test_missing_file_is_a_clean_error(self):
+        err = io.StringIO()
+        with contextlib.redirect_stdout(io.StringIO()), \
+                contextlib.redirect_stderr(err):
+            self.assertEqual(chapters.main(["/nonexistent/draft.txt"]), 2)
+        self.assertIn("无法读取输入", err.getvalue())
+        self.assertNotIn("Traceback", err.getvalue())
 
 
 class CliTest(unittest.TestCase):
