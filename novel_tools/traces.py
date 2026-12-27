@@ -53,7 +53,9 @@ class Hit:
 def load_phrase_file(path: str) -> list[str]:
     """Read one phrase per line; blank lines and ``#`` comments are skipped."""
     phrases = []
-    with open(path, encoding="utf-8") as fh:
+    # utf-8-sig: a BOM would otherwise stick to the first phrase,
+    # which then never matches anything in the manuscript.
+    with open(path, encoding="utf-8-sig") as fh:
         for raw in fh:
             line = raw.strip()
             if line and not line.startswith("#"):

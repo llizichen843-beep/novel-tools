@@ -49,7 +49,8 @@ def main(argv: list[str] | None = None) -> int:
 
     text = read_text(args.file)
     if args.words:
-        with open(args.words, encoding="utf-8") as fh:
+        # utf-8-sig so a BOM does not stick to the first listed word.
+        with open(args.words, encoding="utf-8-sig") as fh:
             words = [line.strip() for line in fh if line.strip()]
         counts = word_counts(text, words)
     else:

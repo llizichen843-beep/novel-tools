@@ -6,10 +6,12 @@ import random
 import tempfile
 import time
 import unittest
+import unittest.mock
 from difflib import SequenceMatcher
 
 from novel_tools import chapters, duplicates, traces, wordfreq
 from novel_tools.cli import main as cli_main
+from novel_tools.common import read_text
 
 SAMPLE = """卷首语只有一句。
 
@@ -236,6 +238,56 @@ class WordfreqTest(unittest.TestCase):
     def test_invalid_n(self):
         with self.assertRaises(ValueError):
             wordfreq.ngram_counts("甲乙", n=0)
+
+
+class BomTest(unittest.TestCase):
+    """A UTF-8 BOM (Windows editors) must not change any tool's result."""
+
+    TEXT = (
+        "第一章 起始\n"
+        "他推开门走了进去，看见桌上放着一封没有署名的信。下一章再说。\n"
+        "他推开门走了进去，看见桌上放着一封没有署名的信。\n"
+        "第二章 后续\n"
+        "她站在窗前望着远山，心里想着昨天发生的那件事。\n"
+    )
+
+    def _write_bom(self, tmp, name, text):
+        path = os.path.join(tmp, name)
+        with open(path, "wb") as fh:
+            fh.write(b"\xef\xbb\xbf" + text.encode("utf-8"))
+        return path
+
+    def test_bom_manuscript_reads_identically(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            text = read_text(self._write_bom(tmp, "draft.txt", self.TEXT))
+        self.assertEqual(text, self.TEXT)
+        # First heading is a chapter, not a leading section.
+        titles = [c.title for c in chapters.split_chapters(text)]
+        self.assertEqual(titles, ["第一章 起始", "第二章 后续"])
+        # The repeated sentence is an exact duplicate again.
+        groups = duplicates.find_exact(duplicates.split_sentences(text))
+        self.assertEqual(len(groups), 1)
+        # Trace columns count from the real first character.
+        hit = next(h for h in traces.scan_traces(text) if h.pattern == "下一章")
+        self.assertEqual((hit.line, hit.column), (2, 25))
+
+    def test_bom_on_stdin_is_stripped(self):
+        with unittest.mock.patch("sys.stdin", io.StringIO("\ufeff" + self.TEXT)):
+            self.assertEqual(read_text("-"), self.TEXT)
+
+    def test_bom_phrase_and_word_files(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            manuscript = self._write_bom(tmp, "draft.txt", self.TEXT)
+            patterns = self._write_bom(tmp, "patterns.txt", "下一章\n")
+            words = self._write_bom(tmp, "words.txt", "没有署名\n")
+            self.assertEqual(traces.load_phrase_file(patterns), ["下一章"])
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                self.assertEqual(
+                    wordfreq.main([manuscript, "--words", words, "--min-count", "1"]), 0
+                )
+            self.assertIn("没有署名", out.getvalue())
+            self.assertIn("2", out.getvalue())
 
 
 class CliTest(unittest.TestCase):
