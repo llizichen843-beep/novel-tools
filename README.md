@@ -89,7 +89,8 @@ python -m unittest discover -s tests -v
 
 ## 限制一览
 
-- 只处理 UTF-8 纯文本；Word/PDF 需先在本地导出为 txt。
+- 只处理 UTF-8 纯文本（带 BOM 的 UTF-8 也可以，BOM 会被忽略）；
+  Word/PDF 需先在本地导出为 txt。
 - 全部是启发式检查（子串、相似度、正则切分），结果需人工判断，
   不自动改稿。
 - 本仓库只存工具与合成示例，正文永远留在本地。
