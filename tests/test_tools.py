@@ -208,6 +208,63 @@ class ChaptersTest(unittest.TestCase):
         titles = [c.title for c in chapters.split_chapters(text)]
         self.assertEqual(titles, ["第12章 数字标题", "Chapter 3 Return"])
 
+    def test_volume_and_closing_headings_not_swallowed(self):
+        # 卷一/上卷/下卷/终章 used to merge into the previous chapter
+        # (or the leading section), corrupting every count silently.
+        text = (
+            "卷一 启程\n正文正文。\n"
+            "上卷\n第一章 出发\n正文正文正文。\n"
+            "下卷\n第二章 归途\n正文正文。\n"
+            "终章 大结局\n正文。\n"
+        )
+        result = chapters.split_chapters(text)
+        self.assertEqual(
+            [c.title for c in result],
+            ["卷一 启程", "上卷", "第一章 出发", "下卷", "第二章 归途", "终章 大结局"],
+        )
+        # Body chars stay with their own heading, not the previous one.
+        self.assertEqual([c.chars for c in result], [5, 0, 7, 0, 5, 3])
+
+    def test_heading_variants_fullwidth_markdown_brackets(self):
+        text = (
+            "引子\n正文。\n"
+            "# 第一章 出发\n正文正文。\n"
+            "【第二章 归途】\n正文。\n"
+            "第３章 全角数字\n正文。\n"
+            "第 4 章 带空格\n正文。\n"
+            "## 第五部 终局 ##\n正文。\n"
+            "CHAPTER 6 Return\nbody text.\n"
+            "Chapter IV Roman\nbody.\n"
+        )
+        titles = [c.title for c in chapters.split_chapters(text)]
+        self.assertEqual(
+            titles,
+            [
+                "引子", "第一章 出发", "第二章 归途", "第３章 全角数字",
+                "第 4 章 带空格", "第五部 终局", "CHAPTER 6 Return",
+                "Chapter IV Roman",
+            ],
+        )
+
+    def test_non_headings_stay_body(self):
+        # Wrappers alone do not make a heading, and "Chapterhouse"
+        # is a word, not Chapter + roman numeral.
+        text = (
+            "第一章 出发\n"
+            "# 他推开门走进院子。\n"
+            "【他把伞收好】\n"
+            "Chapterhouse stood on the hill.\n"
+            "正文正文。\n"
+        )
+        result = chapters.split_chapters(text)
+        self.assertEqual([c.title for c in result], ["第一章 出发"])
+        self.assertGreater(result[0].chars, 20)
+
+    def test_title_wrappers_only_stripped_when_opened(self):
+        text = "第一章 【出发】\n正文。\n【第二章 归途】\n正文。\n"
+        titles = [c.title for c in chapters.split_chapters(text)]
+        self.assertEqual(titles, ["第一章 【出发】", "第二章 归途"])
+
     def test_no_heading_is_whole_text(self):
         result = chapters.split_chapters("没有标题的一段文字。")
         self.assertEqual(len(result), 1)
