@@ -429,6 +429,80 @@ class GbkTest(unittest.TestCase):
         self.assertNotIn("Traceback", err.getvalue())
 
 
+class CliArgumentValidationTest(unittest.TestCase):
+    """Out-of-range numeric arguments must be a clean exit 2.
+
+    Before the fix ``wordfreq --n 0`` died with a ValueError
+    traceback, ``--top -1`` silently printed almost the whole table
+    (negative slicing), and ``duplicates --threshold 85`` / ``nan``
+    silently reported no near-duplicates with exit 0 -- exactly what
+    a clean manuscript looks like.
+    """
+
+    def _assert_clean_exit_2(self, main, argv):
+        err = io.StringIO()
+        with contextlib.redirect_stdout(io.StringIO()), \
+                contextlib.redirect_stderr(err):
+            with self.assertRaises(SystemExit) as caught:
+                main(argv)
+        self.assertEqual(caught.exception.code, 2)
+        self.assertNotIn("Traceback", err.getvalue())
+
+    def test_wordfreq_rejects_out_of_range_numbers(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "draft.txt")
+            with open(path, "w", encoding="utf-8") as fh:
+                fh.write("绿豆汤，绿豆汤，芹菜。\n")
+            for argv in (
+                [path, "--n", "0"],
+                [path, "--n", "-2"],
+                [path, "--top", "-1"],
+                [path, "--min-count", "-1"],
+            ):
+                with self.subTest(argv=argv[1:]):
+                    self._assert_clean_exit_2(wordfreq.main, argv)
+            # Boundary values that are meaningful still work.
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                self.assertEqual(
+                    wordfreq.main([path, "--n", "1", "--top", "0"]), 0
+                )
+            self.assertEqual(out.getvalue(), "")
+
+    def test_duplicates_rejects_out_of_range_numbers(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "draft.txt")
+            with open(path, "w", encoding="utf-8") as fh:
+                fh.write("他推开门，雨正下着。他推开门，雨正下着。\n")
+            for argv in (
+                [path, "--threshold", "85"],   # percent typed by mistake
+                [path, "--threshold", "1.5"],
+                [path, "--threshold", "-0.1"],
+                [path, "--threshold", "nan"],
+                [path, "--threshold", "inf"],
+                [path, "--min-length", "0"],
+                [path, "--min-length", "-1"],
+            ):
+                with self.subTest(argv=argv[1:]):
+                    self._assert_clean_exit_2(duplicates.main, argv)
+            with contextlib.redirect_stdout(io.StringIO()), \
+                    contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(
+                    duplicates.main(
+                        [path, "--threshold", "1", "--min-length", "1"]
+                    ),
+                    0,
+                )
+
+    def test_top_rejects_negative_limit_and_min_count(self):
+        counts = wordfreq.ngram_counts("甲乙甲乙丙丁丙丁")
+        with self.assertRaises(ValueError):
+            wordfreq.top(counts, limit=-1)
+        with self.assertRaises(ValueError):
+            wordfreq.top(counts, min_count=-1)
+        self.assertEqual(wordfreq.top(counts, limit=0), [])
+
+
 class CliTest(unittest.TestCase):
     def test_help_and_unknown_tool(self):
         self.assertEqual(cli_main(["--help"]), 0)

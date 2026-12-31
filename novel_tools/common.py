@@ -1,6 +1,8 @@
 """Shared input helpers for the novel_tools command line tools."""
 from __future__ import annotations
 
+import argparse
+import math
 import sys
 
 
@@ -56,6 +58,47 @@ def read_text(path: str) -> str:
         return decode_text(buffer.read(), "stdin")
     with open(path, "rb") as fh:
         return decode_text(fh.read(), path)
+
+
+def int_at_least(minimum: int):
+    """Argparse ``type=`` for an integer argument with a lower bound.
+
+    Out-of-range values used to fail badly instead of cleanly:
+    ``wordfreq --n 0`` died with a ValueError traceback, while
+    ``--top -1`` silently printed almost the whole table (negative
+    slicing drops from the end) and ``duplicates --min-length -1``
+    was accepted as-is.  Raising ArgumentTypeError makes argparse
+    report the problem and exit 2, like any other bad argument.
+    """
+
+    def parse(value: str) -> int:
+        try:
+            number = int(value)
+        except ValueError:
+            raise argparse.ArgumentTypeError(f"不是整数：{value!r}") from None
+        if number < minimum:
+            raise argparse.ArgumentTypeError(f"必须 >= {minimum}，收到 {number}")
+        return number
+
+    return parse
+
+
+def ratio(value: str) -> float:
+    """Argparse ``type=`` for a similarity threshold in [0, 1].
+
+    ``--threshold 85`` (percent typed by mistake) and ``--threshold
+    nan`` used to be accepted and silently report no near-duplicates
+    with exit 0, which reads exactly like a clean manuscript.
+    """
+    try:
+        number = float(value)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"不是数字：{value!r}") from None
+    if not math.isfinite(number) or not 0.0 <= number <= 1.0:
+        raise argparse.ArgumentTypeError(
+            f"必须是 0 到 1 之间的小数（如 0.85），收到 {value!r}"
+        )
+    return number
 
 
 def run_cli(main, argv=None) -> int:

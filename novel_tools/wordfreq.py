@@ -13,7 +13,7 @@ import re
 import sys
 from collections import Counter
 
-from .common import read_text, run_cli
+from .common import int_at_least, read_text, run_cli
 
 _CJK_RUN = re.compile(r"[\u4e00-\u9fff]+")
 
@@ -33,6 +33,11 @@ def word_counts(text: str, words) -> Counter:
 
 
 def top(counts: Counter, limit: int = 30, min_count: int = 2) -> list[tuple[str, int]]:
+    if limit < 0:
+        # items[:-1] would silently mean "all but the last row".
+        raise ValueError("limit must be >= 0")
+    if min_count < 0:
+        raise ValueError("min_count must be >= 0")
     items = [(w, c) for w, c in counts.items() if c >= min_count]
     items.sort(key=lambda item: (-item[1], item[0]))
     return items[:limit]
@@ -41,9 +46,9 @@ def top(counts: Counter, limit: int = 30, min_count: int = 2) -> list[tuple[str,
 def _main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="高频词统计（中文 n-gram 或词表计数）")
     parser.add_argument("file", help="文本文件（UTF-8/GBK 自动识别），'-' 表示 stdin")
-    parser.add_argument("--n", type=int, default=2, help="n-gram 的 n（默认 2）")
-    parser.add_argument("--top", type=int, default=30, help="输出前 N（默认 30）")
-    parser.add_argument("--min-count", type=int, default=2, help="最低出现次数（默认 2）")
+    parser.add_argument("--n", type=int_at_least(1), default=2, help="n-gram 的 n（默认 2）")
+    parser.add_argument("--top", type=int_at_least(0), default=30, help="输出前 N（默认 30）")
+    parser.add_argument("--min-count", type=int_at_least(0), default=2, help="最低出现次数（默认 2）")
     parser.add_argument("--words", help="词表文件，一行一词；提供后按词表精确计数")
     args = parser.parse_args(argv)
 

@@ -31,7 +31,7 @@ from collections import Counter
 from dataclasses import dataclass
 from difflib import SequenceMatcher
 
-from .common import read_text, run_cli
+from .common import int_at_least, ratio, read_text, run_cli
 
 _SENTENCE_SPLIT = re.compile(r"(?<=[。！？!?；;])|\n+")
 _PUNCT = re.compile(r"[\s，。！？!?；;：:、…—·「」『』“”‘’\"\'（）()《》〈〉\[\].,]+")
@@ -285,8 +285,8 @@ def _main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="检测重复/近重复句段")
     parser.add_argument("file", help="文本文件（UTF-8/GBK 自动识别），- 表示 stdin")
     parser.add_argument("--unit", choices=("sentence", "paragraph", "both"), default="both")
-    parser.add_argument("--threshold", type=float, default=0.85, help="近重复相似度下限（默认 0.85）")
-    parser.add_argument("--min-length", type=int, default=8, help="归一化后最短长度（默认 8）")
+    parser.add_argument("--threshold", type=ratio, default=0.85, help="近重复相似度下限，0 到 1（默认 0.85）")
+    parser.add_argument("--min-length", type=int_at_least(1), default=8, help="归一化后最短长度（默认 8）")
     parser.add_argument("--exact-only", action="store_true", help="只报完全重复，跳过近重复")
     args = parser.parse_args(argv)
     text = read_text(args.file)
