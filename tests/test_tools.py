@@ -42,6 +42,33 @@ class TracesTest(unittest.TestCase):
     def test_clean_text_no_hits(self):
         self.assertEqual(traces.scan_traces("他推开门，雨正下着。"), [])
 
+    def test_duplicate_patterns_report_each_occurrence_once(self):
+        # A duplicated --patterns line (or --extra repeating a default
+        # word) used to emit identical hits and double the count;
+        # distinct overlapping patterns still each report.
+        hits, suppressed = traces.scan_traces_detailed(
+            "伏笔在此埋下，伏笔又现。",
+            patterns=["伏笔", "伏笔在此", "伏笔", "伏笔在此"],
+            allow=["伏笔又现"],
+        )
+        self.assertEqual(
+            [(h.column, h.pattern) for h in hits],
+            [(1, "伏笔在此"), (1, "伏笔")],
+        )
+        self.assertEqual(suppressed, 1)  # not 2 for the duplicated 伏笔
+
+    def test_cli_extra_repeating_default_word_does_not_double_count(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            manuscript = os.path.join(tmp, "draft.txt")
+            with open(manuscript, "w", encoding="utf-8") as fh:
+                fh.write("这一章有伏笔。\n")
+            out, err = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                code = traces.main([manuscript, "--extra", "伏笔"])
+        self.assertEqual(code, 1)
+        self.assertEqual(len(out.getvalue().splitlines()), 2)
+        self.assertIn("共 2 处命中", err.getvalue())  # 这一章 + 伏笔, once each
+
     def test_allowlist_suppresses_only_contained_hit(self):
         text = "他说这全书上下都找遍了。全书只此一处。"
         hits, suppressed = traces.scan_traces_detailed(text, allow=["全书上下"])

@@ -95,11 +95,16 @@ def scan_traces_detailed(
     """Return (hits, suppressed_count) in reading order.
 
     Overlapping patterns (e.g. "伏笔在此" and "伏笔") each report their
-    own hit, so a longer, more specific match is never hidden. A hit is
+    own hit, so a longer, more specific match is never hidden. The
+    same pattern listed twice, though -- a duplicated line in a
+    ``--patterns`` file, or ``--extra`` repeating a default word --
+    reports each occurrence once: it used to emit identical hits and
+    double the count (and the suppressed count). A hit is
     suppressed (and counted) only when its whole span lies inside an
     occurrence of an allowlisted phrase on the same line; a partial
     overlap does not suppress it.
     """
+    patterns = list(dict.fromkeys(pattern for pattern in patterns if pattern))
     hits: list[Hit] = []
     suppressed = 0
     for lineno, line in enumerate(text.splitlines(), start=1):
