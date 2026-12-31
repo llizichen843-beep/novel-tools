@@ -1,11 +1,20 @@
 """Chapter length / density report.
 
 Splits a manuscript on chapter headings such as ``第一章 …``,
-``第12章 …``, ``楔子``, ``序章``, ``尾声``, ``番外 …`` or
-``Chapter 3 …`` and reports per-chapter character counts
-(non-whitespace characters, headings excluded) plus mean / median /
-shortest / longest. Text before the first heading is reported as a
-leading section when it contains non-whitespace.
+``第12章 …``, ``卷一 …``, ``上卷``, ``楔子``, ``序章``, ``终章``,
+``尾声``, ``番外 …`` or ``Chapter 3 …`` and reports per-chapter
+character counts (non-whitespace characters, headings excluded) plus
+mean / median / shortest / longest. Text before the first heading is
+reported as a leading section when it contains non-whitespace.
+
+Heading variants that used to be silently swallowed into the previous
+chapter (merging two chapters and corrupting every count, with no
+warning) are recognised too: volume headings without ``第``
+(``卷一`` / ``上卷`` / ``下卷``), ``终章`` / ``引子`` / ``前言`` /
+``大结局``, full-width digits (``第３章``), spaces inside the heading
+(``第 12 章``), Markdown prefixes (``## 第一章 …``), bracketed
+headings (``【第一章 …】``) and any capitalisation of ``Chapter``
+(including roman numerals, ``Chapter IV``).
 """
 from __future__ import annotations
 
@@ -18,14 +27,42 @@ from dataclasses import dataclass
 
 from .common import read_text, run_cli
 
+_NUM = r"[0-9０-９零一二三四五六七八九十百千两]+"
+
 HEADING_RE = re.compile(
-    r"^\s*(?:"
-    r"第[0-9零一二三四五六七八九十百千两]+[章节卷回].*"
-    r"|楔子.*|序章.*|序言.*|尾声.*|后记.*|番外.*"
-    r"|Chapter\s+\d+.*"
+    r"^\s*(?:#{1,6}\s*)?【?\s*(?:"
+    rf"第\s*{_NUM}\s*[章节卷回部篇幕集].*"
+    rf"|卷\s*{_NUM}.*"
+    r"|[上中下]卷.*"
+    r"|楔子.*|序章.*|序幕.*|序言.*|引子.*|前言.*"
+    r"|终章.*|大结局.*|尾声.*|后记.*|番外.*|外传.*"
+    # Chapter3 / CHAPTER ４ / Chapter IV, but not "Chapterhouse":
+    # digits may touch the word, roman numerals need a separator.
+    rf"|(?i:chapter)(?:\s*{_NUM}|\s+[IVXivx]+(?![A-Za-z])).*"
     r")\s*$",
     re.MULTILINE,
 )
+
+
+def _clean_title(raw: str) -> str:
+    """Strip Markdown/bracket wrappers from a matched heading line.
+
+    Only wrappers that were actually opened are closed: a title that
+    merely ends in ``】`` (``第一章 【出发】``) keeps it, while
+    ``【第一章 出发】`` and ``## 第一章 出发 ##`` lose theirs.
+    """
+    title = raw.strip()
+    markdown = title.startswith("#")
+    if markdown:
+        title = title.lstrip("#").strip()
+    bracketed = title.startswith("【")
+    if bracketed:
+        title = title[1:].strip()
+    if bracketed and title.endswith("】"):
+        title = title[:-1].strip()
+    if markdown:
+        title = title.rstrip("#").strip()
+    return title
 
 
 def count_chars(text: str) -> int:
@@ -49,7 +86,7 @@ def split_chapters(text: str, heading_re: re.Pattern = HEADING_RE) -> list[Chapt
     for i, match in enumerate(matches):
         end = matches[i + 1].start() if i + 1 < len(matches) else len(text)
         body = text[match.end():end]
-        chapters.append(Chapter(match.group(0).strip(), count_chars(body)))
+        chapters.append(Chapter(_clean_title(match.group(0)), count_chars(body)))
     return chapters
 
 
