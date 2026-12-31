@@ -28,6 +28,8 @@ python -m novel_tools.traces 稿件.txt --allow "全书上下"            # 白�
 python -m novel_tools.traces 稿件.txt --allow-file allow.txt       # 白名单文件，一行一短语
 ```
 
+`--patterns` 文件若只有空行/注释、且没有 `--extra` 补词，会明确报错并以
+退出码 2 结束，不会扫空词表报 0 命中冒充干净稿。
 注意：词表是子串匹配，故事内正常用法（如人物口中的「全书」）也会命中，
 需要人工判断保留与否。已判断为正常用法的，把所在短语放进白名单
 （`--allow` / `--allow-file`）：完全落在白名单短语内的命中不再报，

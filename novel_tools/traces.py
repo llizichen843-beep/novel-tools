@@ -20,7 +20,7 @@ import argparse
 import sys
 from dataclasses import dataclass
 
-from .common import ensure_single_stdin, read_text, run_cli
+from .common import InputError, ensure_single_stdin, read_text, run_cli
 
 DEFAULT_PATTERNS: tuple[str, ...] = (
     "下一章",
@@ -156,6 +156,16 @@ def _main(argv: list[str] | None = None) -> int:
 
     patterns = load_patterns(args.patterns) if args.patterns else list(DEFAULT_PATTERNS)
     patterns.extend(args.extra)
+    patterns = [pattern for pattern in patterns if pattern]
+    if not patterns:
+        # An empty/comment-only --patterns file (with no --extra) used
+        # to scan for nothing and report 0 hits with exit 0 -- exactly
+        # what a clean manuscript looks like, so a mistyped or
+        # not-yet-filled word list silently passed the check.
+        raise InputError(
+            "扫描词表为空（--patterns 文件只有空行/注释，且没有 --extra）："
+            "无词可扫，报 0 命中会冒充干净稿，请检查词表文件"
+        )
     allow = list(args.allow)
     if args.allow_file:
         allow.extend(load_phrase_file(args.allow_file))
