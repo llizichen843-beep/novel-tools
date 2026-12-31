@@ -20,7 +20,7 @@ import argparse
 import sys
 from dataclasses import dataclass
 
-from .common import read_text, run_cli
+from .common import ensure_single_stdin, read_text, run_cli
 
 DEFAULT_PATTERNS: tuple[str, ...] = (
     "下一章",
@@ -152,6 +152,7 @@ def _main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--no-fail", action="store_true", help="即使有命中也以 0 退出")
     args = parser.parse_args(argv)
+    ensure_single_stdin(args.file, args.patterns, args.allow_file)
 
     patterns = load_patterns(args.patterns) if args.patterns else list(DEFAULT_PATTERNS)
     patterns.extend(args.extra)

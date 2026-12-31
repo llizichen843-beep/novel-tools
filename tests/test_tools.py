@@ -503,6 +503,64 @@ class CliArgumentValidationTest(unittest.TestCase):
         self.assertEqual(wordfreq.top(counts, limit=0), [])
 
 
+class StdinReuseTest(unittest.TestCase):
+    """'-' (stdin) for two inputs must be a clean exit 2, not silent empty.
+
+    Before the fix ``traces - --patterns -`` consumed the manuscript as
+    the pattern list, scanned the now-empty stdin, and reported 0 hits
+    with exit 0 -- indistinguishable from a clean manuscript.  The same
+    applied to ``--allow-file -`` and ``wordfreq - --words -``.
+    """
+
+    def _run(self, main, argv, stdin_text):
+        out, err = io.StringIO(), io.StringIO()
+        with unittest.mock.patch("sys.stdin", io.StringIO(stdin_text)), \
+                contextlib.redirect_stdout(out), \
+                contextlib.redirect_stderr(err):
+            code = main(argv)
+        return code, out.getvalue(), err.getvalue()
+
+    def test_traces_rejects_stdin_for_manuscript_and_patterns(self):
+        code, out, err = self._run(
+            traces.main, ["-", "--patterns", "-"], "下一章再说。\n"
+        )
+        self.assertEqual(code, 2)
+        self.assertEqual(out, "")
+        self.assertIn("stdin", err)
+        self.assertNotIn("共 0 处命中", err)
+
+    def test_traces_rejects_stdin_for_manuscript_and_allow_file(self):
+        code, out, err = self._run(
+            traces.main, ["-", "--allow-file", "-"], "下一章再说。\n"
+        )
+        self.assertEqual(code, 2)
+        self.assertIn("stdin", err)
+
+    def test_wordfreq_rejects_stdin_for_manuscript_and_words(self):
+        code, out, err = self._run(
+            wordfreq.main, ["-", "--words", "-"], "绿豆汤，绿豆汤。\n"
+        )
+        self.assertEqual(code, 2)
+        self.assertEqual(out, "")
+        self.assertIn("stdin", err)
+
+    def test_single_stdin_input_still_works(self):
+        # Manuscript from stdin, default patterns.
+        code, out, _err = self._run(traces.main, ["-"], "下一章再说。\n")
+        self.assertEqual(code, 1)
+        self.assertIn("下一章", out)
+        # Pattern list from stdin, manuscript from a file.
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "draft.txt")
+            with open(path, "w", encoding="utf-8") as fh:
+                fh.write("他推开门，雨正下着。\n")
+            code, out, _err = self._run(
+                traces.main, [path, "--patterns", "-"], "推开门\n"
+            )
+        self.assertEqual(code, 1)
+        self.assertIn("推开门", out)
+
+
 class CliTest(unittest.TestCase):
     def test_help_and_unknown_tool(self):
         self.assertEqual(cli_main(["--help"]), 0)
