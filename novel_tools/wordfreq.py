@@ -13,7 +13,7 @@ import re
 import sys
 from collections import Counter
 
-from .common import int_at_least, read_text, run_cli
+from .common import ensure_single_stdin, int_at_least, read_text, run_cli
 
 _CJK_RUN = re.compile(r"[\u4e00-\u9fff]+")
 
@@ -51,6 +51,7 @@ def _main(argv: list[str] | None = None) -> int:
     parser.add_argument("--min-count", type=int_at_least(0), default=2, help="最低出现次数（默认 2）")
     parser.add_argument("--words", help="词表文件，一行一词；提供后按词表精确计数")
     args = parser.parse_args(argv)
+    ensure_single_stdin(args.file, args.words)
 
     text = read_text(args.file)
     if args.words:

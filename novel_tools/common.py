@@ -6,8 +6,28 @@ import math
 import sys
 
 
-class TextEncodingError(ValueError):
+class InputError(ValueError):
+    """User input problem the CLI can report as-is (clean exit 2)."""
+
+
+class TextEncodingError(InputError):
     """Input bytes are neither UTF-8 nor GBK-family text."""
+
+
+def ensure_single_stdin(*paths) -> None:
+    """Reject '-' (stdin) used for more than one input.
+
+    stdin can only be consumed once: ``traces - --patterns -`` used to
+    read the manuscript as the pattern list, then scan the now-empty
+    stdin and report 0 hits with exit 0 -- exactly what a clean
+    manuscript looks like.  The same silent-empty result hit
+    ``--allow-file -`` and ``wordfreq - --words -``.
+    """
+    if list(paths).count("-") > 1:
+        raise InputError(
+            "stdin（-）只能用作一个输入：正文与词表/白名单文件不能同时用 -，"
+            "请把其中一个改成文件路径"
+        )
 
 
 def decode_text(data: bytes, source: str) -> str:
@@ -110,7 +130,7 @@ def run_cli(main, argv=None) -> int:
     """
     try:
         return main(argv)
-    except TextEncodingError as exc:
+    except InputError as exc:
         print(f"错误：{exc}", file=sys.stderr)
         return 2
     except OSError as exc:
