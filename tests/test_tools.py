@@ -561,6 +561,55 @@ class StdinReuseTest(unittest.TestCase):
         self.assertIn("推开门", out)
 
 
+class EmptyPatternsTest(unittest.TestCase):
+    """An empty effective word list must be a clean exit 2, not 0 hits.
+
+    Before the fix ``traces draft.txt --patterns empty.txt`` (blank /
+    comment-only file, no --extra) scanned for nothing and reported
+    0 hits with exit 0 -- indistinguishable from a clean manuscript,
+    so a mistyped or not-yet-filled word list silently passed.
+    """
+
+    def _run(self, argv):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = traces.main(argv)
+        return code, out.getvalue(), err.getvalue()
+
+    def test_empty_patterns_file_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            manuscript = os.path.join(tmp, "draft.txt")
+            patterns = os.path.join(tmp, "patterns.txt")
+            with open(manuscript, "w", encoding="utf-8") as fh:
+                fh.write("这一章有伏笔。\n")
+            with open(patterns, "w", encoding="utf-8") as fh:
+                fh.write("# 还没填\n\n")
+            code, out, err = self._run([manuscript, "--patterns", patterns])
+            # --extra "" does not rescue an empty list either.
+            code2, _out2, _err2 = self._run(
+                [manuscript, "--patterns", patterns, "--extra", ""]
+            )
+        self.assertEqual(code, 2)
+        self.assertEqual(out, "")
+        self.assertIn("词表为空", err)
+        self.assertNotIn("共 0 处命中", err)
+        self.assertEqual(code2, 2)
+
+    def test_empty_patterns_file_with_extra_still_scans(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            manuscript = os.path.join(tmp, "draft.txt")
+            patterns = os.path.join(tmp, "patterns.txt")
+            with open(manuscript, "w", encoding="utf-8") as fh:
+                fh.write("这一章有伏笔。\n")
+            with open(patterns, "w", encoding="utf-8") as fh:
+                fh.write("# 还没填\n")
+            code, out, _err = self._run(
+                [manuscript, "--patterns", patterns, "--extra", "伏笔"]
+            )
+        self.assertEqual(code, 1)
+        self.assertIn("伏笔", out)
+
+
 class CliTest(unittest.TestCase):
     def test_help_and_unknown_tool(self):
         self.assertEqual(cli_main(["--help"]), 0)
