@@ -13,7 +13,7 @@ import re
 import sys
 from collections import Counter
 
-from .common import ensure_single_stdin, int_at_least, read_text, run_cli
+from .common import InputError, ensure_single_stdin, int_at_least, read_text, run_cli
 
 _CJK_RUN = re.compile(r"[\u4e00-\u9fff]+")
 
@@ -53,11 +53,25 @@ def _main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     ensure_single_stdin(args.file, args.words)
 
-    text = read_text(args.file)
+    words = None
     if args.words:
         # read_text strips a BOM (else it sticks to the first listed
         # word) and accepts GBK word lists.
         words = [line.strip() for line in read_text(args.words).splitlines() if line.strip()]
+        if not words:
+            # A blank-only --words file used to count nothing and
+            # print an empty table with exit 0 -- indistinguishable
+            # from "none of the listed words reached --min-count",
+            # so a mistyped or not-yet-filled word list silently
+            # looked like a result.  Same guard as traces --patterns.
+            # Checked before reading the manuscript so a stdin
+            # manuscript is not consumed by a doomed run.
+            raise InputError(
+                "词表为空（--words 文件只有空行）：无词可数，"
+                "空榜单会冒充查无此词，请检查词表文件"
+            )
+    text = read_text(args.file)
+    if words is not None:
         counts = word_counts(text, words)
     else:
         counts = ngram_counts(text, args.n)

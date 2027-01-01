@@ -87,6 +87,8 @@ python -m novel_tools.wordfreq 稿件.txt --words words.txt   # 一行一词，�
 ```
 
 限制：bigram 不是词，榜单里会有跨词边界的碎片；要查具体词的次数用 `--words`。
+`--words` 文件若只有空行，会明确报错并以退出码 2 结束，不会输出空榜单
+冒充「所列词都没达到最低次数」。
 
 ## 统一入口
 

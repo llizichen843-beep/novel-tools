@@ -637,6 +637,50 @@ class EmptyPatternsTest(unittest.TestCase):
         self.assertIn("伏笔", out)
 
 
+class EmptyWordsTest(unittest.TestCase):
+    """An empty --words list must be a clean exit 2, not an empty table.
+
+    Before the fix ``wordfreq draft.txt --words empty.txt`` (blank
+    lines only) counted nothing and printed nothing with exit 0 --
+    indistinguishable from "none of the listed words reached
+    --min-count", so a mistyped or not-yet-filled word list silently
+    looked like a result.  Same guard traces --patterns already has.
+    """
+
+    def _run(self, argv):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = wordfreq.main(argv)
+        return code, out.getvalue(), err.getvalue()
+
+    def test_blank_only_words_file_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            manuscript = os.path.join(tmp, "draft.txt")
+            words = os.path.join(tmp, "words.txt")
+            with open(manuscript, "w", encoding="utf-8") as fh:
+                fh.write("绿豆汤，绿豆汤。\n")
+            with open(words, "w", encoding="utf-8") as fh:
+                fh.write("\n  \n")
+            code, out, err = self._run([manuscript, "--words", words])
+        self.assertEqual(code, 2)
+        self.assertEqual(out, "")
+        self.assertIn("词表为空", err)
+
+    def test_nonempty_words_file_still_counts(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            manuscript = os.path.join(tmp, "draft.txt")
+            words = os.path.join(tmp, "words.txt")
+            with open(manuscript, "w", encoding="utf-8") as fh:
+                fh.write("绿豆汤，绿豆汤。\n")
+            with open(words, "w", encoding="utf-8") as fh:
+                fh.write("\n绿豆汤\n")
+            code, out, _err = self._run(
+                [manuscript, "--words", words, "--min-count", "1"]
+            )
+        self.assertEqual(code, 0)
+        self.assertIn("绿豆汤", out)
+
+
 class CliTest(unittest.TestCase):
     def test_help_and_unknown_tool(self):
         self.assertEqual(cli_main(["--help"]), 0)
