@@ -22,7 +22,18 @@ from .common import (
     run_cli,
 )
 
-_CJK_RUN = re.compile(r"[\u4e00-\u9fff]+")
+# All CJK ideograph blocks, not just the main U+4E00-9FFF block:
+# Extension A (U+3400-4DBF), compatibility ideographs (U+F900-FAFF)
+# and the astral extensions (U+20000-2FA1F, U+30000-323AF) hold the
+# rare characters that show up in personal/place names.  Counting only
+# the main block made those characters invisible to ngram mode -- a
+# name built from them produced an empty table with exit 0, and in
+# mixed text each such character broke the run, silently dropping the
+# bigrams on both sides of it (word-list mode counted them fine).
+_CJK_RUN = re.compile(
+    "[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff"
+    "\U00020000-\U0002fa1f\U00030000-\U000323af]+"
+)
 
 
 def ngram_counts(text: str, n: int = 2) -> Counter:
