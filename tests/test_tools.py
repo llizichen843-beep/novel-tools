@@ -57,6 +57,19 @@ class TracesTest(unittest.TestCase):
         )
         self.assertEqual(suppressed, 1)  # not 2 for the duplicated 伏笔
 
+    def test_overlapping_occurrences_of_same_pattern_all_report(self):
+        # "呵呵" occurs at columns 1 and 2 of "呵呵呵".  Advancing past
+        # the whole match used to skip the overlapping second
+        # occurrence (and undercount allowlist suppressions), despite
+        # scan_traces promising every occurrence.
+        hits = traces.scan_traces("呵呵呵", patterns=["呵呵"])
+        self.assertEqual([h.column for h in hits], [1, 2])
+        hits, suppressed = traces.scan_traces_detailed(
+            "呵呵呵", patterns=["呵呵"], allow=["呵呵呵"]
+        )
+        self.assertEqual(hits, [])
+        self.assertEqual(suppressed, 2)
+
     def test_cli_extra_repeating_default_word_does_not_double_count(self):
         with tempfile.TemporaryDirectory() as tmp:
             manuscript = os.path.join(tmp, "draft.txt")

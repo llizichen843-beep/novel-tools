@@ -99,7 +99,12 @@ def scan_traces_detailed(
     same pattern listed twice, though -- a duplicated line in a
     ``--patterns`` file, or ``--extra`` repeating a default word --
     reports each occurrence once: it used to emit identical hits and
-    double the count (and the suppressed count). A hit is
+    double the count (and the suppressed count). Overlapping
+    occurrences of the same pattern each report too -- "呵呵" occurs
+    at columns 1 and 2 of "呵呵呵"; advancing past the whole match
+    used to skip the second one silently, even though
+    ``_allow_spans`` already collects overlapping allowlisted
+    phrases. A hit is
     suppressed (and counted) only when its whole span lies inside an
     occurrence of an allowlisted phrase on the same line; a partial
     overlap does not suppress it.
@@ -124,7 +129,9 @@ def scan_traces_detailed(
                     lo = max(0, idx - context_chars)
                     hi = min(len(line), end + context_chars)
                     hits.append(Hit(lineno, idx + 1, pattern, line[lo:hi]))
-                start = end
+                # Advance one character, not past the match, so an
+                # overlapping occurrence (呵呵 in 呵呵呵) is not skipped.
+                start = idx + 1
     hits.sort(key=lambda h: (h.line, h.column, -len(h.pattern)))
     return hits, suppressed
 
