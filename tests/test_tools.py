@@ -347,6 +347,22 @@ class WordfreqTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             wordfreq.ngram_counts("甲乙", n=0)
 
+    def test_ngram_counts_cjk_extension_ideographs(self):
+        # Rare name characters live outside the main U+4E00-9FFF block:
+        # Extension A (U+3400), compatibility ideographs (U+F900) and
+        # astral Extension B (U+20000).  Ngram mode used to count only
+        # the main block, so such characters were invisible -- an
+        # empty table with exit 0 -- and in mixed text each one broke
+        # the run, dropping the bigrams on both sides of it, while
+        # word-list mode counted the same text fine.
+        for pair in ("㐀㐁", "豈更", "𠀀𠀁"):
+            with self.subTest(pair=pair):
+                self.assertEqual(wordfreq.ngram_counts(pair * 2, n=2)[pair], 2)
+        counts = wordfreq.ngram_counts("甲㐀乙甲㐀乙", n=2)
+        self.assertEqual(counts["甲㐀"], 2)
+        self.assertEqual(counts["㐀乙"], 2)
+        self.assertEqual(counts["乙甲"], 1)
+
 
 class BomTest(unittest.TestCase):
     """A UTF-8 BOM (Windows editors) must not change any tool's result."""
