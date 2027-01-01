@@ -1,7 +1,7 @@
 """Chapter length / density report.
 
 Splits a manuscript on chapter headings such as ``第一章 …``,
-``第12章 …``, ``卷一 …``, ``上卷``, ``楔子``, ``序章``, ``终章``,
+``第12章 …``, ``卷一 …``, ``上卷`` / ``上册``, ``楔子``, ``序章``, ``终章``,
 ``尾声``, ``番外 …`` or ``Chapter 3 …`` and reports per-chapter
 character counts (non-whitespace characters, headings excluded) plus
 mean / median / shortest / longest. Text before the first heading is
@@ -10,7 +10,10 @@ reported as a leading section when it contains non-whitespace.
 Heading variants that used to be silently swallowed into the previous
 chapter (merging two chapters and corrupting every count, with no
 warning) are recognised too: volume headings without ``第``
-(``卷一`` / ``上卷`` / ``下卷``), ``终章`` / ``引子`` / ``前言`` /
+(``卷一`` / ``上卷`` / ``下卷``), book-part headings
+(``第一册`` / ``上册`` / ``下册`` -- these merged into the previous
+chapter or the leading section, or left a 册-split book as one
+unnamed whole), ``终章`` / ``引子`` / ``前言`` /
 ``大结局``, full-width digits (``第３章``), spaces inside the heading
 (``第 12 章``), Markdown prefixes (``## 第一章 …``), bracketed
 headings (``【第一章 …】``) and any capitalisation of ``Chapter``
@@ -31,9 +34,9 @@ _NUM = r"[0-9０-９零一二三四五六七八九十百千两]+"
 
 HEADING_RE = re.compile(
     r"^\s*(?:#{1,6}\s*)?【?\s*(?:"
-    rf"第\s*{_NUM}\s*[章节卷回部篇幕集].*"
+    rf"第\s*{_NUM}\s*[章节卷册回部篇幕集].*"
     rf"|卷\s*{_NUM}.*"
-    r"|[上中下]卷.*"
+    r"|[上中下][卷册].*"
     r"|楔子.*|序章.*|序幕.*|序言.*|引子.*|前言.*"
     r"|终章.*|大结局.*|尾声.*|后记.*|番外.*|外传.*"
     # Chapter3 / CHAPTER ４ / Chapter IV, but not "Chapterhouse":
