@@ -13,10 +13,18 @@ character saying "全书上下都找遍了") can be allowlisted with
 one-phrase-per-line format): a hit is suppressed only when it lies
 fully inside an occurrence of an allowlisted phrase on the same line,
 so the same pattern elsewhere still reports.
+
+ASCII letters in a pattern (or allowlisted phrase) match
+case-insensitively: the defaults list ``TODO`` / ``FIXME``, but a
+draft marker written ``todo:`` / ``Todo`` / ``fixme`` is the same
+leftover, and exact-case matching used to scan straight past it and
+report 0 hits with exit 0 -- exactly what a clean manuscript looks
+like. Non-ASCII characters still match exactly.
 """
 from __future__ import annotations
 
 import argparse
+import re
 import sys
 from dataclasses import dataclass
 
@@ -72,23 +80,64 @@ def load_patterns(path: str) -> list[str]:
     return load_phrase_file(path)
 
 
+def _ascii_fold(text: str) -> str:
+    """Lowercase ASCII letters only, leaving every other character exact.
+
+    Used as the dedupe key so ``--extra todo`` repeating the default
+    ``TODO`` does not report each occurrence twice under two spellings
+    (the first spelling listed is the one reported).
+    """
+    return "".join(
+        chr(ord(ch) + 32) if "A" <= ch <= "Z" else ch for ch in text
+    )
+
+
+def _matcher(phrase: str) -> re.Pattern | None:
+    """Case-insensitive matcher for phrases containing ASCII letters.
+
+    ``re.ASCII`` keeps the folding to A-Z/a-z (no Kelvin-sign or
+    long-s surprises) and guarantees a match is exactly
+    ``len(phrase)`` characters, so columns and spans stay in the
+    original line's coordinates. Phrases without ASCII letters return
+    ``None`` and keep the plain ``str.find`` path.
+    """
+    if not any("a" <= ch <= "z" or "A" <= ch <= "Z" for ch in phrase):
+        return None
+    # Lookahead so overlapping occurrences are all found: finditer on
+    # the bare pattern would advance past each match.
+    return re.compile(
+        f"(?={re.escape(phrase)})", re.IGNORECASE | re.ASCII
+    )
+
+
+def _occurrences(line: str, phrase: str, matcher: re.Pattern | None):
+    """Start index of every (possibly overlapping) occurrence in *line*."""
+    if matcher is not None:
+        yield from (match.start() for match in matcher.finditer(line))
+        return
+    start = 0
+    while True:
+        idx = line.find(phrase, start)
+        if idx < 0:
+            return
+        yield idx
+        # Advance one character, not past the match, so an overlapping
+        # occurrence (呵呵 in 呵呵呵) is not skipped.
+        start = idx + 1
+
+
 def _allow_spans(line: str, allow) -> list[tuple[int, int]]:
     """Half-open [start, end) spans of every allowlisted phrase in *line*.
 
     Overlapping occurrences are all collected, so containment checks do
-    not depend on which occurrence happens to be found first.
+    not depend on which occurrence happens to be found first. *allow*
+    holds ``(phrase, matcher)`` pairs from :func:`_matcher`, so an
+    allowlisted ``todo: later`` also suppresses ``TODO: later``.
     """
     spans: list[tuple[int, int]] = []
-    for phrase in allow:
-        if not phrase:
-            continue
-        start = 0
-        while True:
-            idx = line.find(phrase, start)
-            if idx < 0:
-                break
+    for phrase, matcher in allow:
+        for idx in _occurrences(line, phrase, matcher):
             spans.append((idx, idx + len(phrase)))
-            start = idx + 1
     return spans
 
 
@@ -110,24 +159,27 @@ def scan_traces_detailed(
     at columns 1 and 2 of "呵呵呵"; advancing past the whole match
     used to skip the second one silently, even though
     ``_allow_spans`` already collects overlapping allowlisted
-    phrases. A hit is
+    phrases. ASCII letters match case-insensitively (``todo`` /
+    ``Todo`` hit the default ``TODO``), and patterns differing only
+    in ASCII case count as the same pattern for dedupe. A hit is
     suppressed (and counted) only when its whole span lies inside an
     occurrence of an allowlisted phrase on the same line; a partial
     overlap does not suppress it.
     """
-    patterns = list(dict.fromkeys(pattern for pattern in patterns if pattern))
+    deduped: dict[str, str] = {}
+    for pattern in patterns:
+        if pattern:
+            deduped.setdefault(_ascii_fold(pattern), pattern)
+    compiled = [(pattern, _matcher(pattern)) for pattern in deduped.values()]
+    allow_compiled = [
+        (phrase, _matcher(phrase)) for phrase in allow if phrase
+    ]
     hits: list[Hit] = []
     suppressed = 0
     for lineno, line in enumerate(text.splitlines(), start=1):
-        spans = _allow_spans(line, allow)
-        for pattern in patterns:
-            if not pattern:
-                continue
-            start = 0
-            while True:
-                idx = line.find(pattern, start)
-                if idx < 0:
-                    break
+        spans = _allow_spans(line, allow_compiled)
+        for pattern, matcher in compiled:
+            for idx in _occurrences(line, pattern, matcher):
                 end = idx + len(pattern)
                 if any(lo <= idx and end <= hi for lo, hi in spans):
                     suppressed += 1
@@ -135,9 +187,6 @@ def scan_traces_detailed(
                     lo = max(0, idx - context_chars)
                     hi = min(len(line), end + context_chars)
                     hits.append(Hit(lineno, idx + 1, pattern, line[lo:hi]))
-                # Advance one character, not past the match, so an
-                # overlapping occurrence (呵呵 in 呵呵呵) is not skipped.
-                start = idx + 1
     hits.sort(key=lambda h: (h.line, h.column, -len(h.pattern)))
     return hits, suppressed
 
