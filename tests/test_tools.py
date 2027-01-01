@@ -70,6 +70,33 @@ class TracesTest(unittest.TestCase):
         self.assertEqual(hits, [])
         self.assertEqual(suppressed, 2)
 
+    def test_ascii_markers_match_any_case(self):
+        # The defaults list TODO/FIXME, but a marker typed todo:/Todo/
+        # fixme is the same leftover; exact-case matching used to scan
+        # past it and report 0 hits (exit 0), like a clean manuscript.
+        hits = traces.scan_traces("todo: 补打斗\nTodo 补对话\nfixme 改名\n")
+        self.assertEqual(
+            [(h.line, h.column, h.pattern) for h in hits],
+            [(1, 1, "TODO"), (2, 1, "TODO"), (3, 1, "FIXME")],
+        )
+        # Custom patterns fold ASCII case too, overlapping included,
+        # while non-ASCII characters still match exactly.
+        hits = traces.scan_traces("aAaA", patterns=["Aa"])
+        self.assertEqual([h.column for h in hits], [1, 2, 3])
+        self.assertEqual(traces.scan_traces("café", patterns=["CAFÉ"]), [])
+
+    def test_case_variant_patterns_and_allowlist_do_not_double_count(self):
+        # --extra todo repeating the default TODO is one pattern, not
+        # two spellings reporting the same occurrence twice; the
+        # allowlist folds ASCII case the same way.
+        hits, suppressed = traces.scan_traces_detailed(
+            "todo: later 再补，todo 现在补。",
+            patterns=["TODO", "todo", "Todo"],
+            allow=["TODO: LATER"],
+        )
+        self.assertEqual(suppressed, 1)
+        self.assertEqual([(h.column, h.pattern) for h in hits], [(16, "TODO")])
+
     def test_cli_extra_repeating_default_word_does_not_double_count(self):
         with tempfile.TemporaryDirectory() as tmp:
             manuscript = os.path.join(tmp, "draft.txt")
