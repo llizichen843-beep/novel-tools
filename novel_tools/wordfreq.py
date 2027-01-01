@@ -13,7 +13,14 @@ import re
 import sys
 from collections import Counter
 
-from .common import InputError, ensure_single_stdin, int_at_least, read_text, run_cli
+from .common import (
+    InputError,
+    ensure_manuscript_nonempty,
+    ensure_single_stdin,
+    int_at_least,
+    read_text,
+    run_cli,
+)
 
 _CJK_RUN = re.compile(r"[\u4e00-\u9fff]+")
 
@@ -89,6 +96,7 @@ def _main(argv: list[str] | None = None) -> int:
                 "空榜单会冒充查无此词，请检查词表文件"
             )
     text = read_text(args.file)
+    ensure_manuscript_nonempty(text)
     if words is not None:
         counts = word_counts(text, words)
     else:

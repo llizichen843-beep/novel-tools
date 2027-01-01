@@ -705,6 +705,48 @@ class EmptyWordsTest(unittest.TestCase):
         self.assertIn("绿豆汤", out)
 
 
+class EmptyManuscriptTest(unittest.TestCase):
+    """An empty manuscript must be a clean exit 2 in every tool.
+
+    Before the fix all four tools reported an empty / whitespace-only
+    input as a clean result with exit 0 -- traces 0 hits, duplicates
+    0 groups, chapters and wordfreq no output at all -- so pointing
+    a tool at a mistyped or not-yet-written file silently passed.
+    """
+
+    TOOLS = (traces, duplicates, chapters, wordfreq)
+
+    def _run(self, tool, argv):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = tool.main(argv)
+        return code, out.getvalue(), err.getvalue()
+
+    def test_empty_and_blank_manuscript_rejected_by_every_tool(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for name, content in (("empty.txt", ""), ("blank.txt", "  \n\n")):
+                path = os.path.join(tmp, name)
+                with open(path, "w", encoding="utf-8") as fh:
+                    fh.write(content)
+                for tool in self.TOOLS:
+                    with self.subTest(file=name, tool=tool.__name__):
+                        code, out, err = self._run(tool, [path])
+                        self.assertEqual(code, 2)
+                        self.assertEqual(out, "")
+                        self.assertIn("稿件为空", err)
+
+    def test_nonempty_manuscript_still_runs_in_every_tool(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "draft.txt")
+            with open(path, "w", encoding="utf-8") as fh:
+                fh.write("第一章 出发\n他推开门，雨正下着。他推开门，雨正下着。\n")
+            for tool in self.TOOLS:
+                with self.subTest(tool=tool.__name__):
+                    code, _out, err = self._run(tool, [path])
+                    self.assertEqual(code, 0)
+                    self.assertNotIn("稿件为空", err)
+
+
 class CliTest(unittest.TestCase):
     def test_help_and_unknown_tool(self):
         self.assertEqual(cli_main(["--help"]), 0)
