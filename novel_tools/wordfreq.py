@@ -28,8 +28,26 @@ def ngram_counts(text: str, n: int = 2) -> Counter:
     return counts
 
 
+def _count_overlapping(text: str, word: str) -> int:
+    count = 0
+    start = 0
+    while True:
+        idx = text.find(word, start)
+        if idx < 0:
+            return count
+        count += 1
+        # Advance one character, not past the match, so an overlapping
+        # occurrence (呵呵 in 呵呵呵) is not skipped.
+        start = idx + 1
+
+
 def word_counts(text: str, words) -> Counter:
-    return Counter({w: text.count(w) for w in words if w})
+    # Overlapping occurrences each count, as in ngram mode (which
+    # counts every starting position) and in traces: "呵呵" occurs
+    # twice in "呵呵呵".  str.count advances past the whole match and
+    # reported 1, so the same word in the same text gave different
+    # counts depending on the mode.
+    return Counter({w: _count_overlapping(text, w) for w in words if w})
 
 
 def top(counts: Counter, limit: int = 30, min_count: int = 2) -> list[tuple[str, int]]:
