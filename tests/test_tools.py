@@ -332,6 +332,17 @@ class WordfreqTest(unittest.TestCase):
         self.assertEqual(counts["绿豆汤"], 1)
         self.assertEqual(counts["不存在"], 0)
 
+    def test_word_list_counts_overlapping_occurrences(self):
+        # "呵呵" occurs at positions 1 and 2 of "呵呵呵".  ngram mode
+        # counts both (every starting position), but word-list mode
+        # used str.count, which advances past the whole match and
+        # reported 1 -- the same word in the same text gave different
+        # counts depending on the mode.
+        self.assertEqual(wordfreq.ngram_counts("呵呵呵", n=2)["呵呵"], 2)
+        counts = wordfreq.word_counts("呵呵呵，人人人。", ["呵呵", "人人"])
+        self.assertEqual(counts["呵呵"], 2)
+        self.assertEqual(counts["人人"], 2)
+
     def test_invalid_n(self):
         with self.assertRaises(ValueError):
             wordfreq.ngram_counts("甲乙", n=0)
