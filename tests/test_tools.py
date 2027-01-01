@@ -265,6 +265,29 @@ class ChaptersTest(unittest.TestCase):
         # Body chars stay with their own heading, not the previous one.
         self.assertEqual([c.chars for c in result], [5, 0, 7, 0, 5, 3])
 
+    def test_book_part_headings_not_swallowed(self):
+        # 第一册/上册/下册 used to merge into the previous chapter (or
+        # the leading section): 上册 became "(卷首)", 下册 inflated the
+        # chapter before it, and a book split only by 册 reported as
+        # one unnamed whole -- every count wrong, no warning.
+        text = (
+            "上册\n第一章 出发\n正文正文正文。\n"
+            "下册\n第二章 归途\n正文正文。\n"
+        )
+        result = chapters.split_chapters(text)
+        self.assertEqual(
+            [c.title for c in result],
+            ["上册", "第一章 出发", "下册", "第二章 归途"],
+        )
+        self.assertEqual([c.chars for c in result], [0, 7, 0, 5])
+
+        text = "第一册 启程\n正文正文。\n第二册 归途\n正文。\n"
+        result = chapters.split_chapters(text)
+        self.assertEqual(
+            [c.title for c in result], ["第一册 启程", "第二册 归途"]
+        )
+        self.assertEqual([c.chars for c in result], [5, 3])
+
     def test_heading_variants_fullwidth_markdown_brackets(self):
         text = (
             "引子\n正文。\n"
