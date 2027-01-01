@@ -31,7 +31,13 @@ from collections import Counter
 from dataclasses import dataclass
 from difflib import SequenceMatcher
 
-from .common import int_at_least, ratio, read_text, run_cli
+from .common import (
+    ensure_manuscript_nonempty,
+    int_at_least,
+    ratio,
+    read_text,
+    run_cli,
+)
 
 _SENTENCE_SPLIT = re.compile(r"(?<=[。！？!?；;])|\n+")
 _PUNCT = re.compile(r"[\s，。！？!?；;：:、…—·「」『』“”‘’\"\'（）()《》〈〉\[\].,]+")
@@ -290,6 +296,7 @@ def _main(argv: list[str] | None = None) -> int:
     parser.add_argument("--exact-only", action="store_true", help="只报完全重复，跳过近重复")
     args = parser.parse_args(argv)
     text = read_text(args.file)
+    ensure_manuscript_nonempty(text)
     modes = ("sentence", "paragraph") if args.unit == "both" else (args.unit,)
     found = 0
     for mode in modes:

@@ -30,6 +30,25 @@ def ensure_single_stdin(*paths) -> None:
         )
 
 
+def ensure_manuscript_nonempty(text: str) -> None:
+    """Reject an empty / whitespace-only manuscript.
+
+    Every tool used to report an empty input as a clean result with
+    exit 0: ``traces`` said 0 hits, ``duplicates`` 0 groups, and
+    ``chapters`` / ``wordfreq`` printed nothing at all -- exactly what
+    a clean, finished manuscript looks like, so pointing a tool at a
+    mistyped, truncated or not-yet-written file silently passed the
+    check.  Same guard as the empty ``--patterns`` / ``--words``
+    lists.  Only the CLIs call this; the library functions still
+    accept empty text and return empty results.
+    """
+    if not text.strip():
+        raise InputError(
+            "稿件为空（输入只有空白）：空结果会冒充干净稿/无重复，"
+            "请检查输入文件是否写错或尚未写入"
+        )
+
+
 def decode_text(data: bytes, source: str) -> str:
     """Decode manuscript bytes, auto-detecting UTF-8 vs GBK family.
 

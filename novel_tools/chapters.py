@@ -25,7 +25,7 @@ import statistics
 import sys
 from dataclasses import dataclass
 
-from .common import read_text, run_cli
+from .common import ensure_manuscript_nonempty, read_text, run_cli
 
 _NUM = r"[0-9０-９零一二三四五六七八九十百千两]+"
 
@@ -112,7 +112,9 @@ def _main(argv: list[str] | None = None) -> int:
     parser.add_argument("--json", action="store_true", help="输出 JSON")
     args = parser.parse_args(argv)
 
-    chapters = split_chapters(read_text(args.file))
+    text = read_text(args.file)
+    ensure_manuscript_nonempty(text)
+    chapters = split_chapters(text)
     summary = summarise(chapters)
     if args.json:
         print(json.dumps(

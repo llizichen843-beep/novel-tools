@@ -20,7 +20,13 @@ import argparse
 import sys
 from dataclasses import dataclass
 
-from .common import InputError, ensure_single_stdin, read_text, run_cli
+from .common import (
+    InputError,
+    ensure_manuscript_nonempty,
+    ensure_single_stdin,
+    read_text,
+    run_cli,
+)
 
 DEFAULT_PATTERNS: tuple[str, ...] = (
     "下一章",
@@ -181,7 +187,9 @@ def _main(argv: list[str] | None = None) -> int:
     allow = list(args.allow)
     if args.allow_file:
         allow.extend(load_phrase_file(args.allow_file))
-    hits, suppressed = scan_traces_detailed(read_text(args.file), patterns, allow=allow)
+    text = read_text(args.file)
+    ensure_manuscript_nonempty(text)
+    hits, suppressed = scan_traces_detailed(text, patterns, allow=allow)
     for hit in hits:
         print(f"{hit.line}:{hit.column}\t{hit.pattern}\t…{hit.context}…")
     note = f"（白名单抑制 {suppressed} 处）" if suppressed else ""
